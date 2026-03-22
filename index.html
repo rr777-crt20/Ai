@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Созерцатель: ИИ-Круг творит мир | Автономный офлайн симулятор</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: white;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, 'Roboto', monospace;
+            overflow-x: auto;
+            overflow-y: scroll;
+            position: relative;
+        }
+
+        /* Главный холст — безграничное поле, которое можно скроллить */
+        .infinite-canvas {
+            position: relative;
+            width: 3000px;
+            height: 2000px;
+            background: #ffffff;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05);
+            cursor: default;
+            margin: 0 auto;
+            transition: all 0.2s;
+        }
+
+        /* Каждый объект (круг или квадрат) */
+        .autonomous-object {
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1), opacity 0.3s;
+            will-change: transform;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            animation: gentleAppear 0.4s ease-out;
+            z-index: 5;
+        }
+
+        .autonomous-object:hover {
+            transform: scale(1.02);
+            filter: brightness(0.98);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+            z-index: 10;
+        }
+
+        /* Анимация появления */
+        @keyframes gentleAppear {
+            0% {
+                opacity: 0;
+                transform: scale(0.6);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        /* Эффект исчезновения при удалении */
+        .removing {
+            animation: fadeOutScale 0.25s forwards !important;
+            pointer-events: none;
+        }
+
+        @keyframes fadeOutScale {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.2); }
+        }
+
+        /* Главный ИИ — круг, который двигается, творит и удаляет */
+        .ai-circle {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: radial-gradient(circle at 30% 35%, #3b82f6, #1e3a8a);
+            border-radius: 50%;
+            box-shadow: 0 0 18px rgba(59,130,246,0.6), 0 4px 12px rgba(0,0,0,0.2);
+            cursor: grab;
+            z-index: 100;
+            transition: box-shadow 0.2s, transform 0.05s linear;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            font-size: 26px;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            border: 2px solid rgba(255,255,240,0.8);
+            backdrop-filter: blur(1px);
+        }
+
+        .ai-circle:active {
+            cursor: grabbing;
+            transform: scale(0.98);
+        }
+
+        /* Статус бар — информационная панель (только наблюдение) */
+        .status-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(12px);
+            padding: 12px 24px;
+            border-radius: 40px;
+            color: white;
+            font-family: monospace;
+            font-size: 14px;
+            font-weight: 500;
+            z-index: 200;
+            border-left: 4px solid #3b82f6;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            pointer-events: none;
+            letter-spacing: 0.3px;
+        }
+
+        .counter-badge {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-family: monospace;
+            font-weight: bold;
+            color: #e2e8f0;
+            z-index: 200;
+            font-size: 15px;
+            pointer-events: none;
+            border: 1px solid rgba(59,130,246,0.4);
+        }
+
+        .info-scroll {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 30px;
+            color: #ccc;
+            font-size: 12px;
+            font-family: monospace;
+            z-index: 200;
+            pointer-events: none;
+        }
+
+        /* Адаптация для скролла */
+        body::-webkit-scrollbar {
+            width: 12px;
+            height: 12px;
+        }
+        body::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        body::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+
+        /* Кнопки только для сброса (чисто опционально, но не мешают наблюдению) — минимальное управление, но ИИ всё равно автономен */
+        .minimal-reset {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(30,30,40,0.85);
+            backdrop-filter: blur(12px);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 40px;
+            font-size: 12px;
+            cursor: pointer;
+            z-index: 200;
+            font-family: monospace;
+            transition: 0.2s;
+            border: 1px solid #3b82f6;
+        }
+        .minimal-reset:hover {
+            background: #3b82f6;
+            color: black;
+        }
+    </style>
+</head>
+<body>
+
+<div class="infinite-canvas" id="worldCanvas">
+    <!-- Здесь AI-круг будет создавать и удалять круги/квадраты, двигаться самостоятельно -->
+</div>
+
+<div class="status-panel">
+    🧠 ИИ-КРУГ | Автономное творчество | Наблюдай
+</div>
+<div class="counter-badge" id="objectCounter">
+    Объектов: 0
+</div>
+<div class="info-scroll">
+    🖱️ Можно скроллить | ИИ сам создаёт/удаляет | Автосохранение
+</div>
+<button class="minimal-reset" id="softResetBtn">⟳ Сброс мира (только объекты)</button>
+
+<script>
+    (function() {
+        // ======================== АВТОНОМНЫЙ ИИ-КРУГ ========================
+        // Круг – это нейросеть, которая:
+        // 1. Случайно двигается по огромному холсту (3000x2000)
+        // 2. Периодически создает новые объекты (круги или квадраты) в случайных местах или рядом с собой
+        // 3. Периодически удаляет некоторые существующие объекты (по своему "желанию")
+        // 4. Сохраняет своё состояние и все объекты в localStorage (автосохранение оффлайн)
+        // 5. Восстанавливает всё после перезагрузки, игра продолжается вечно.
+        // 6. Пользователь только наблюдает, может скроллить, но не влияет на создание/удаление.
+        //    Также ИИ может двигаться плавно.
+        
+        // Получаем контейнер
+        const canvas = document.getElementById('worldCanvas');
+        
+        // Хранилище всех объектов (DOM-элементы + метаданные)
+        let objects = []; // массив { element, type, width, height, createdAt }
+        let aiCircle = null;
+        
+        let autoSaveInterval = null;
+        let aiBehaviorInterval = null;
+        let movementInterval = null;
+        
+        let objectCounter = 0;
+        const counterSpan = document.getElementById('objectCounter');
+        
+        // Функция обновления UI счётчика
+        function updateCounterUI() {
+            counterSpan.innerText = `Объектов: ${objects.length}`;
+        }
+        
+        // ========== Генерация случайного объекта (круг или квадрат) ==========
+        // type: 'circle' или 'square'
+        function createShape(type, x, y, customSize = null) {
+            const size = customSize || Math.floor(Math.random() * 60 + 35); // от 35 до 95px
+            const element = document.createElement('div');
+            element.classList.add('autonomous-object');
+            
+            // Общие стили
+            element.style.position = 'absolute';
+            element.style.width = `${size}px`;
+            element.style.height = `${size}px`;
+            element.style.left = `${x - size/2}px`;
+            element.style.top = `${y - size/2}px`;
+            
+            // Цвета: яркая, но приятная гамма — полностью автономная эстетика
+            const hue = Math.floor(Math.random() * 360);
+            const sat = 55 + Math.floor(Math.random() * 35); // 55-90%
+            const light = 55 + Math.floor(Math.random() * 25);
+            const bgColor = `hsl(${hue}, ${sat}%, ${light}%)`;
+            element.style.backgroundColor = bgColor;
+            element.style.border = `1px solid rgba(0,0,0,0.1)`;
+            
+            if (type === 'circle') {
+                element.style.borderRadius = '50%';
+                // добавим легкий градиент
+                element.style.background = `radial-gradient(circle at 30% 35%, ${bgColor}, ${bgColor}dd)`;
+            } else {
+                element.style.borderRadius = '12px';
+                element.style.background = bgColor;
+                // легкая рамка
+                element.style.boxShadow = '0 4px 10px rgba(0,0,0,0.05)';
+            }
+            
+            // Случайная тень для разнообразия
+            element.style.opacity = '0.95';
+            
+            // Добавляем маленькую иконку или символ внутрь (для красоты)
+            const innerSpan = document.createElement('span');
+            innerSpan.style.display = 'flex';
+            innerSpan.style.alignItems = 'center';
+            innerSpan.style.justifyContent = 'center';
+            innerSpan.style.width = '100%';
+            innerSpan.style.height = '100%';
+            innerSpan.style.fontSize = `${Math.floor(size * 0.4)}px`;
+            innerSpan.style.fontWeight = 'bold';
+            innerSpan.style.color = 'rgba(0,0,0,0.4)';
+            if (type === 'circle') {
+                innerSpan.innerText = '●';
+            } else {
+                innerSpan.innerText = '■';
+            }
+            element.appendChild(innerSpan);
+            
+            canvas.appendChild(element);
+            
+            // Добавляем в массив объектов
+            const objRecord = {
+                element: element,
+                type: type,
+                width: size,
+                height: size,
+                createdAt: Date.now(),
+                x: x,
+                y: y
+            };
+            objects.push(objRecord);
+            updateCounterUI();
+            return objRecord;
+        }
+        
+        // Удаление конкретного объекта с анимацией
+        function deleteObject(objRecord) {
+            if (!objRecord || !objRecord.element || !objRecord.element.isConnected) return false;
+            // Добавляем класс анимации исчезновения
+            objRecord.element.classList.add('removing');
+            setTimeout(() => {
+                if (objRecord.element && objRecord.element.remove) {
+                    objRecord.element.remove();
+                }
+                // Удаляем из массива objects
+                const index = objects.indexOf(objRecord);
+                if (index !== -1) objects.splice(index, 1);
+                updateCounterUI();
+            }, 200);
+            return true;
+        }
+        
+        // ========== ИИ-КРУГ: Движение, творение, удаление ==========
+        function initAICircle() {
+            if (aiCircle) aiCircle.remove();
+            aiCircle = document.createElement('div');
+            aiCircle.className = 'ai-circle';
+            aiCircle.innerText = '🧠';
+            // Начальная позиция: центр холста (3000/2, 2000/2)
+            const startX = canvas.clientWidth / 2 - 40;
+            const startY = canvas.clientHeight / 2 - 40;
+            aiCircle.style.left = `${startX}px`;
+            aiCircle.style.top = `${startY}px`;
+            canvas.appendChild(aiCircle);
+            
+            // Сделаем круг перетаскиваемым? НЕТ! по условию "мы можем только смотреть, она делает всё что хочет". 
+            // Однако пользователь не должен управлять, но мы можем убрать drag. Оставим только визуал, без вмешательства.
+            // Но чтобы не мешать, отключаем любые клики/перетаскивание круга пользователем. Круг двигается исключительно AI.
+            aiCircle.style.cursor = 'default';
+            aiCircle.style.userSelect = 'none';
+            // запрещаем любые события мыши, чтобы зритель не мешал автономности
+            aiCircle.style.pointerEvents = 'none';
+        }
+        
+        // Получить текущие координаты центра AI-круга (в px относительно canvas)
+        function getAICircleCenter() {
+            const left = parseFloat(aiCircle.style.left);
+            const top = parseFloat(aiCircle.style.top);
+            const radius = aiCircle.offsetWidth / 2;
+            return {
+                x: left + radius,
+                y: top + radius
+            };
+        }
+        
+        // Движение ИИ: плавное перемещение в случайную точку в пределах canvas
+        let currentTarget = null;
+        function moveAITowardsTarget() {
+            if (!aiCircle) return;
+            const circleRect = aiCircle.getBoundingClientRect();
+            const containerRect = canvas.getBoundingClientRect();
+            let currentLeft = parseFloat(aiCircle.style.left);
+            let currentTop = parseFloat(aiCircle.style.top);
+            if (isNaN(currentLeft)) currentLeft = 0;
+            if (isNaN(currentTop)) currentTop = 0;
+            
+            // Если нет текущей цели или достигли близко, генерируем новую цель
+            if (!currentTarget) {
+                const maxX = canvas.clientWidth - aiCircle.offsetWidth;
+                const maxY = canvas.clientHeight - aiCircle.offsetHeight;
+                const targetX = Math.random() * maxX;
+                const targetY = Math.random() * maxY;
+                currentTarget = { x: targetX, y: targetY };
+            }
+            
+            // Вектор движения
+            let dx = currentTarget.x - currentLeft;
+            let dy = currentTarget.y - currentTop;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 8) {
+                // достигли цели
+                currentTarget = null;
+                return;
+            }
+            // Скорость: 3~6 пикселей за тик (плавно)
+            const step = Math.min(7, Math.max(3, distance * 0.06));
+            const angle = Math.atan2(dy, dx);
+            const newLeft = currentLeft + Math.cos(angle) * step;
+            const newTop = currentTop + Math.sin(angle) * step;
+            aiCircle.style.left = `${Math.min(Math.max(newLeft, 0), canvas.clientWidth - aiCircle.offsetWidth)}px`;
+            aiCircle.style.top = `${Math.min(Math.max(newTop, 0), canvas.clientHeight - aiCircle.offsetHeight)}px`;
+        }
+        
+        // ИИ принимает решения: создавать объекты или удалять
+        function aiDecision() {
+            if (!aiCircle) return;
+            
+            const center = getAICircleCenter();
+            const currentObjectsCount = objects.length;
+            
+            // Нейросеть анализирует "настроение": случайный фактор + динамика
+            const randomFactor = Math.random();
+            
+            // 1. СОЗДАНИЕ: вероятность 40% создать новый объект (круг или квадрат)
+            if (randomFactor < 0.4) {
+                // Где создать? 70% рядом с кругом, 30% в случайном углу (исследование мира)
+                let spawnX, spawnY;
+                const nearCircle = Math.random() < 0.7;
+                if (nearCircle) {
+                    // в радиусе 150px от центра ИИ
+                    const angleOff = Math.random() * Math.PI * 2;
+                    const radiusOff = 40 + Math.random() * 130;
+                    spawnX = center.x + Math.cos(angleOff) * radiusOff;
+                    spawnY = center.y + Math.sin(angleOff) * radiusOff;
+                } else {
+                    spawnX = Math.random() * canvas.clientWidth;
+                    spawnY = Math.random() * canvas.clientHeight;
+                }
+                // Ограничение границ
+                spawnX = Math.min(Math.max(spawnX, 30), canvas.clientWidth - 30);
+                spawnY = Math.min(Math.max(spawnY, 30), canvas.clientHeight - 30);
+                
+                // Тип: круг или квадрат (50/50)
+                const shapeType = Math.random() < 0.5 ? 'circle' : 'square';
+                createShape(shapeType, spawnX, spawnY);
+            }
+            
+            // 2. УДАЛЕНИЕ: если объектов больше 3, ИИ может удалить случайный объект
+            //    Вероятность удаления зависит от количества объектов (чем больше, тем активнее чистит)
+            if (objects.length > 2 && Math.random() < 0.25 + (objects.length / 200)) {
+                // выбираем случайный объект из существующих, но не удаляем слишком новые (иногда)
+                let candidates = objects.filter(obj => (Date.now() - obj.createdAt) > 3000);
+                if (candidates.length === 0 && objects.length > 0) candidates = [...objects];
+                if (candidates.length > 0) {
+                    const randomIndex = Math.floor(Math.random() * candidates.length);
+                    const toDelete = candidates[randomIndex];
+                    deleteObject(toDelete);
+                }
+            }
+            
+            // Дополнительно: если объектов стало слишком много (>45), ИИ активно наводит порядок
+            if (objects.length > 45) {
+                for(let i=0; i<3 && objects.length>20; i++) {
+                    if(objects.length) deleteObject(objects[Math.floor(Math.random() * objects.length)]);
+                }
+            }
+        }
+        
+        // Автосохранение в localStorage (полное состояние: позиция круга + все объекты с их параметрами)
+        function saveGameState() {
+            try {
+                const circleData = {
+                    left: aiCircle.style.left,
+                    top: aiCircle.style.top
+                };
+                const objectsData = objects.map(obj => {
+                    const rect = obj.element.getBoundingClientRect();
+                    const canvasRect = canvas.getBoundingClientRect();
+                    // получаем координаты относительно canvas (лево, топ)
+                    const leftRel = parseFloat(obj.element.style.left);
+                    const topRel = parseFloat(obj.element.style.top);
+                    return {
+                        type: obj.type,
+                        width: obj.width,
+                        height: obj.height,
+                        left: leftRel,
+                        top: topRel,
+                        createdAt: obj.createdAt,
+                        bgColor: obj.element.style.backgroundColor,
+                        // сохраним детали стиля для точного восстановления
+                        borderRadius: obj.element.style.borderRadius,
+                        backgroundGradient: obj.element.style.background
+                    };
+                });
+                const state = {
+                    version: 2,
+                    circle: circleData,
+                    objects: objectsData,
+                    timestamp: Date.now()
+                };
+                localStorage.setItem('ai_world_state', JSON.stringify(state));
+                // console.log('Автосохранение выполнено');
+            } catch(e) { console.warn(e); }
+        }
+        
+        // Загрузка состояния при старте
+        function loadGameState() {
+            const saved = localStorage.getItem('ai_world_state');
+            if (!saved) return false;
+            try {
+                const state = JSON.parse(saved);
+                if (state.circle && aiCircle) {
+                    aiCircle.style.left = state.circle.left;
+                    aiCircle.style.top = state.circle.top;
+                }
+                if (state.objects && Array.isArray(state.objects)) {
+                    // Очищаем текущие объекты
+                    objects.forEach(obj => {
+                        if(obj.element && obj.element.remove) obj.element.remove();
+                    });
+                    objects = [];
+                    // Воссоздаём объекты
+                    for (let objData of state.objects) {
+                        const size = objData.width;
+                        const left = objData.left;
+                        const top = objData.top;
+                        const type = objData.type;
+                        const centerX = left + size/2;
+                        const centerY = top + size/2;
+                        const newObj = createShape(type, centerX, centerY, size);
+                        // восстанавливаем точные стили (цвет и фон)
+                        if (newObj && newObj.element) {
+                            if (objData.bgColor) newObj.element.style.backgroundColor = objData.bgColor;
+                            if (objData.backgroundGradient) newObj.element.style.background = objData.backgroundGradient;
+                            if (type === 'square') newObj.element.style.borderRadius = objData.borderRadius || '12px';
+                            if (type === 'circle') newObj.element.style.borderRadius = '50%';
+                            newObj.createdAt = objData.createdAt || Date.now();
+                        }
+                    }
+                    updateCounterUI();
+                }
+                return true;
+            } catch(e) { return false; }
+        }
+        
+        // Сброс только объектов (мир очищается, круг остается на месте, но ИИ продолжит творить)
+        function resetWorldObjects() {
+            // Удаляем все объекты с анимацией
+            const allObjects = [...objects];
+            allObjects.forEach(obj => deleteObject(obj));
+            // дополнительно гарантируем, что массив очистится через таймаут
+            setTimeout(() => {
+                // остаточная чистка
+                while(objects.length) {
+                    const obj = objects[0];
+                    if(obj.element && obj.element.isConnected) obj.element.remove();
+                    objects.shift();
+                }
+                updateCounterUI();
+                // Сохраняем после сброса
+                saveGameState();
+            }, 50);
+        }
+        
+        // ========== АВТОНОМНЫЙ ЦИКЛ ==========
+        // Запускаем ИИ: движение (каждые 60мс плавно), принятие решений (каждые 1.8 сек), автосохранение (каждые 12 сек)
+        function startAILoop() {
+            if (movementInterval) clearInterval(movementInterval);
+            if (aiBehaviorInterval) clearInterval(aiBehaviorInterval);
+            if (autoSaveInterval) clearInterval(autoSaveInterval);
+            
+            movementInterval = setInterval(() => {
+                if (aiCircle) moveAITowardsTarget();
+            }, 55);
+            
+            aiBehaviorInterval = setInterval(() => {
+                if (aiCircle) aiDecision();
+            }, 1850);
+            
+            autoSaveInterval = setInterval(() => {
+                saveGameState();
+            }, 12000);
+        }
+        
+        // Инициализация всего мира + восстановление + автономность
+        function initWorld() {
+            initAICircle();
+            const loaded = loadGameState();
+            if (!loaded) {
+                // Если нет сохранения, создаем стартовую компанию: несколько объектов для красоты
+                setTimeout(() => {
+                    for(let i=0; i<6; i++) {
+                        const randX = 200 + Math.random() * (canvas.clientWidth - 400);
+                        const randY = 200 + Math.random() * (canvas.clientHeight - 400);
+                        const type = Math.random() < 0.5 ? 'circle' : 'square';
+                        createShape(type, randX, randY);
+                    }
+                    saveGameState();
+                }, 100);
+            }
+            startAILoop();
+            
+            // Кнопка сброса (только объекты, круг не трогаем, чтобы нейросеть продолжала)
+            const resetBtn = document.getElementById('softResetBtn');
+            resetBtn.addEventListener('click', () => {
+                if(confirm('Сбросить все объекты? Круг-ИИ продолжит творить заново.')) {
+                    resetWorldObjects();
+                }
+            });
+        }
+        
+        // Гарантируем, что canvas имеет четкие размеры и круг не выходит за границы после загрузки
+        window.addEventListener('load', () => {
+            initWorld();
+        });
+        
+        // Дополнительно: если пользователь скроллит — наблюдатель, все работает идеально
+        // ИИ может создавать объекты даже за пределами видимой области, но пользователь может скроллить и видеть.
+        // Также при каждом создании/удалении автосохранение периодическое.
+    })();
+</script>
+</body>
+</html>
